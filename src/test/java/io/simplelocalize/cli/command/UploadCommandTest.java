@@ -1,22 +1,28 @@
 package io.simplelocalize.cli.command;
 
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import io.simplelocalize.cli.client.SimpleLocalizeClient;
 import io.simplelocalize.cli.client.dto.UploadRequest;
 import io.simplelocalize.cli.client.dto.proxy.Configuration;
 import io.simplelocalize.cli.client.dto.proxy.LanguageTransform;
 import io.simplelocalize.cli.client.dto.proxy.Mappings;
+import io.simplelocalize.cli.exception.ApiRequestException;
 import io.simplelocalize.cli.exception.ConfigurationException;
+import io.simplelocalize.cli.util.TestLogEventFactory;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
@@ -70,6 +76,155 @@ class UploadCommandTest
                     "languageKey", "path"
             )
     );
+  }
+
+  @Test
+  public void shouldFinishUploadAfterLastFileWhenNotPresentKeysAreDeleted() throws Exception
+  {
+    //given
+    Configuration configuration = Configuration.defaultConfiguration();
+    configuration.setUploadPath("./junit/lang-in-filename-suffix/messages_{lang}.properties");
+    configuration.setUploadFormat("java-properties");
+    configuration.setUploadOptions(List.of("UPDATE_TRANSLATIONS", "DELETE_NOT_PRESENT_KEYS"));
+
+    //when
+    new UploadCommand(client, configuration).invoke();
+
+    //then
+    ArgumentCaptor<UploadRequest> uploadRequests = ArgumentCaptor.forClass(UploadRequest.class);
+    ArgumentCaptor<String> uploadId = ArgumentCaptor.forClass(String.class);
+    InOrder inOrder = Mockito.inOrder(client);
+    inOrder.verify(client, times(3)).uploadFile(uploadRequests.capture());
+    inOrder.verify(client).finishUpload(uploadId.capture(), Mockito.eq(3));
+    Assertions.assertThat(uploadId.getValue()).isNotBlank();
+    Assertions.assertThat(uploadRequests.getAllValues()).extracting(UploadRequest::uploadId).containsOnly(uploadId.getValue());
+  }
+
+  @Test
+  public void shouldShowSummaryOfAllFiles() throws Exception
+  {
+    //given
+    Configuration configuration = Configuration.defaultConfiguration();
+    configuration.setUploadPath("./junit/lang-in-filename-suffix/messages_{lang}.properties");
+    configuration.setUploadFormat("java-properties");
+    configuration.setUploadOptions(List.of("DEPRECATE_NOT_PRESENT_KEYS"));
+    Mockito.when(client.uploadFile(any())).thenReturn(
+            "{\"data\": {\"uniqueKeysProcessed\": 5, \"newKeys\": 2, \"changedTranslations\": 3, \"deletedKeys\": 0, \"deprecatedKeys\": 0}}",
+            "{\"data\": {\"uniqueKeysProcessed\": 5, \"newKeys\": 0, \"changedTranslations\": 1, \"deletedKeys\": 0, \"deprecatedKeys\": 0}}",
+            // an older API version
+            "{\"data\": {\"uniqueKeysProcessed\": 5}}");
+    Mockito.when(client.finishUpload(any(), Mockito.anyInt())).thenReturn("{\"data\": {\"newKeys\": 0, \"changedTranslations\": 0, \"deletedKeys\": 0, \"deprecatedKeys\": 12}}");
+    List<ILoggingEvent> logs = TestLogEventFactory.createAndGetLogEventList(UploadCommand.class);
+
+    //when
+    new UploadCommand(client, configuration).invoke();
+
+    //then
+    Assertions.assertThat(logs).extracting(ILoggingEvent::getFormattedMessage)
+            .endsWith("Summary: new keys: 2, new or changed translations: 4, deprecated keys: 12");
+  }
+
+  @Test
+  public void shouldFinishUploadWithoutSkippedEmptyFiles(@TempDir Path directory) throws Exception
+  {
+    //given
+    Files.writeString(directory.resolve("en.json"), "{}");
+    Files.writeString(directory.resolve("fr.json"), "{}");
+    Files.createFile(directory.resolve("de.json"));
+    Configuration configuration = Configuration.defaultConfiguration();
+    configuration.setUploadPath(directory + "/{lang}.json");
+    configuration.setUploadFormat("single-language-json");
+    configuration.setUploadOptions(List.of("DELETE_NOT_PRESENT_KEYS"));
+
+    //when
+    new UploadCommand(client, configuration).invoke();
+
+    //then
+    Mockito.verify(client, times(2)).uploadFile(any());
+    Mockito.verify(client).finishUpload(any(), Mockito.eq(2));
+  }
+
+  @Test
+  public void shouldNotFinishUploadWhenAllFilesAreEmpty(@TempDir Path directory) throws Exception
+  {
+    //given
+    Files.createFile(directory.resolve("en.json"));
+    Files.createFile(directory.resolve("de.json"));
+    Configuration configuration = Configuration.defaultConfiguration();
+    configuration.setUploadPath(directory + "/{lang}.json");
+    configuration.setUploadFormat("single-language-json");
+    configuration.setUploadOptions(List.of("DELETE_NOT_PRESENT_KEYS"));
+
+    //when
+    new UploadCommand(client, configuration).invoke();
+
+    //then
+    Mockito.verify(client, times(0)).uploadFile(any());
+    Mockito.verify(client, times(0)).finishUpload(any(), Mockito.anyInt());
+  }
+
+  @Test
+  public void shouldNotFinishUploadInDryRunAndPreview() throws Exception
+  {
+    for (boolean isDryRun : List.of(true, false))
+    {
+      //given
+      Configuration configuration = Configuration.defaultConfiguration();
+      configuration.setUploadPath("./junit/lang-in-filename-suffix/messages_{lang}.properties");
+      configuration.setUploadFormat("java-properties");
+      configuration.setUploadOptions(List.of("DELETE_NOT_PRESENT_KEYS"));
+      configuration.setDryRun(isDryRun);
+      configuration.setPreview(!isDryRun);
+
+      //when
+      new UploadCommand(client, configuration).invoke();
+    }
+
+    //then
+    Mockito.verify(client, times(0)).uploadFile(any());
+    Mockito.verify(client, times(0)).finishUpload(any(), Mockito.anyInt());
+  }
+
+  @Test
+  public void shouldNotFinishUploadWhenOneOfFilesFailed() throws Exception
+  {
+    //given
+    Configuration configuration = Configuration.defaultConfiguration();
+    configuration.setUploadPath("./junit/lang-in-filename-suffix/messages_{lang}.properties");
+    configuration.setUploadFormat("java-properties");
+    configuration.setUploadOptions(List.of("DELETE_NOT_PRESENT_KEYS"));
+    Mockito.doReturn("{}").doThrow(new ApiRequestException("Could not read data from the file")).when(client).uploadFile(any());
+
+    //when & then
+    Assertions.assertThatThrownBy(() -> new UploadCommand(client, configuration).invoke()).isInstanceOf(ApiRequestException.class);
+    Mockito.verify(client, times(0)).finishUpload(any(), Mockito.anyInt());
+  }
+
+  @Test
+  public void shouldNotFinishUploadWhenItIsNotNeeded() throws Exception
+  {
+    //given
+    Configuration manyFiles = Configuration.defaultConfiguration();
+    manyFiles.setUploadPath("./junit/lang-in-filename-suffix/messages_{lang}.properties");
+    manyFiles.setUploadFormat("java-properties");
+    Configuration oneFile = Configuration.defaultConfiguration();
+    oneFile.setUploadPath("./junit/lang-in-filename-suffix/messages_de.properties");
+    oneFile.setUploadFormat("java-properties");
+    oneFile.setUploadLanguageKey("en");
+    oneFile.setUploadOptions(List.of("DELETE_NOT_PRESENT_KEYS"));
+    Configuration preview = Configuration.defaultConfiguration();
+    preview.setUploadPath("./junit/lang-in-filename-suffix/messages_{lang}.properties");
+    preview.setUploadFormat("java-properties");
+    preview.setUploadOptions(List.of("DELETE_NOT_PRESENT_KEYS"));
+    preview.setPreview(true);
+
+    //when
+    new UploadCommand(client, manyFiles).invoke();
+    new UploadCommand(client, oneFile).invoke();
+    new UploadCommand(client, preview).invoke();
+
+    //then
+    Mockito.verify(client, times(0)).finishUpload(any(), Mockito.anyInt());
   }
 
   @Test

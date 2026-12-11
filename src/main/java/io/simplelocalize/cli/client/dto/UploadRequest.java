@@ -14,7 +14,8 @@ public record UploadRequest(
         String namespace,
         String customerId,
         String translationKey,
-        List<String> tags
+        List<String> tags,
+        String uploadId
 )
 {
 }

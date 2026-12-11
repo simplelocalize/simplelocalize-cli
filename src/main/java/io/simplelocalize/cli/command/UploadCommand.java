@@ -19,10 +19,13 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 
 public class UploadCommand implements CliCommand
 {
   private static final Logger log = LoggerFactory.getLogger(UploadCommand.class);
+  private static final Set<String> NOT_PRESENT_KEYS_OPTIONS = Set.of("DELETE_NOT_PRESENT_KEYS", "DEPRECATE_NOT_PRESENT_KEYS");
   private static final List<String> FALLBACK_MULTI_LANGUAGE_FILE_FORMATS = List.of("multi-language-json", "project-json", "excel", "csv-translations", "tsv", "localizable-xcstrings");
   private final FileListReader fileListReader = new FileListReader();
   private final SimpleLocalizeClient client;
@@ -110,6 +113,12 @@ public class UploadCommand implements CliCommand
       return;
     }
 
+    // files are uploaded one by one, so keys not present in any of them are known only after the last one
+    final boolean isFinishRequired = filesToUpload.size() > 1 && uploadOptions.stream().anyMatch(NOT_PRESENT_KEYS_OPTIONS::contains);
+    final String uploadId = isFinishRequired ? UUID.randomUUID().toString() : null;
+    int uploadedFiles = 0;
+    final UploadSummary summary = new UploadSummary();
+
     for (FileToUpload fileToUpload : filesToUpload)
     {
       final Path path = fileToUpload.path();
@@ -138,6 +147,7 @@ public class UploadCommand implements CliCommand
               .withCustomerId(uploadCustomerId)
               .withOptions(uploadOptions)
               .withTags(uploadTags)
+              .withUploadId(uploadId)
               .build();
 
       String logMessage = "";
@@ -176,7 +186,8 @@ public class UploadCommand implements CliCommand
         log.info("{}", output);
       } else
       {
-        client.uploadFile(uploadRequest);
+        summary.add(client.uploadFile(uploadRequest));
+        uploadedFiles++;
       }
     }
 
@@ -191,7 +202,15 @@ public class UploadCommand implements CliCommand
       log.info("Dry run mode completed. Run the command without --dryRun flag to upload files.");
     } else
     {
+      if (isFinishRequired && uploadedFiles > 0)
+      {
+        summary.add(client.finishUpload(uploadId, uploadedFiles));
+      }
       log.info("Successfully uploaded all files");
+      if (!summary.format().isEmpty())
+      {
+        log.info("Summary: {}", summary.format());
+      }
     }
   }
 

@@ -1,11 +1,13 @@
 package io.simplelocalize.cli.command;
 
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import io.simplelocalize.cli.client.SimpleLocalizeClient;
 import io.simplelocalize.cli.client.dto.ExportRequest;
 import io.simplelocalize.cli.client.dto.proxy.Configuration;
 import io.simplelocalize.cli.client.dto.proxy.DownloadableFile;
 import io.simplelocalize.cli.client.dto.proxy.LanguageTransform;
 import io.simplelocalize.cli.client.dto.proxy.Mappings;
+import io.simplelocalize.cli.util.TestLogEventFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,6 +18,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
 import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 @ExtendWith(MockitoExtension.class)
 class DownloadCommandTest
@@ -84,6 +88,7 @@ class DownloadCommandTest
             ));
 
     DownloadCommand downloadCommand = new DownloadCommand(client, configuration);
+    List<ILoggingEvent> logs = TestLogEventFactory.createAndGetLogEventList(DownloadCommand.class);
     downloadCommand.invoke();
 
     //then
@@ -95,6 +100,7 @@ class DownloadCommandTest
             .downloadFile(
                     DownloadableFile.builder().withLanguage("polish").withUrl("https://s3.simplelocalize.io/pl.json").build(),
                     "./messages/{lang}/strings.json");
+    assertThat(logs).extracting(ILoggingEvent::getFormattedMessage).endsWith("Summary: files: 3, languages: 3");
     // 'de' has no mapping, so it is passed through unchanged
     Mockito.verify(client, Mockito.times(1))
             .downloadFile(

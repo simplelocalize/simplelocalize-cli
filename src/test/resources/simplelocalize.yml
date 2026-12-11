@@ -24,6 +24,12 @@ mappings:
     - languageKey: pl_PL
       placeholder: polish
 
+check:
+  coverage: 100
+  acceptance: 90
+  quality: HIGH
+  languageKeys: ['pl', 'de']
+
 autoTranslateLanguageKeys:
   - 'en'
   - 'de'

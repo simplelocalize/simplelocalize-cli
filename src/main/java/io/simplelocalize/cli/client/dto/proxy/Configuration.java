@@ -98,6 +98,12 @@ public class Configuration
   private List<String> autoTranslateOptions = new ArrayList<>();
 
   /**
+   * Check command
+   */
+  @Builder.Default
+  private Check check = new Check();
+
+  /**
    * Pull & Publish command
    */
   private String environment;
