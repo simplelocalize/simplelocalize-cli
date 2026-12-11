@@ -84,7 +84,7 @@ echo "::group::Upload"
   --languageKey en \
   --uploadNamespace "$NAMESPACE" \
   --uploadPath "$UPLOAD_FILE" \
-  --overwrite "${BASE_URL_ARGS[@]}" || fail "upload command returned a non-zero exit code"
+  --overwrite ${BASE_URL_ARGS[@]+"${BASE_URL_ARGS[@]}"} || fail "upload command returned a non-zero exit code"
 echo "::endgroup::"
 
 echo "::group::Download"
@@ -93,7 +93,7 @@ echo "::group::Download"
   --downloadFormat single-language-json \
   --downloadNamespace "$NAMESPACE" \
   --languageKey en \
-  --downloadPath "$DOWNLOAD_PATTERN" "${BASE_URL_ARGS[@]}" || fail "download command returned a non-zero exit code"
+  --downloadPath "$DOWNLOAD_PATTERN" ${BASE_URL_ARGS[@]+"${BASE_URL_ARGS[@]}"} || fail "download command returned a non-zero exit code"
 echo "::endgroup::"
 
 [ -f "$DOWNLOADED_FILE" ] || fail "expected downloaded file at $DOWNLOADED_FILE, got: $(ls "$WORK_DIR")"
