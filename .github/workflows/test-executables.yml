@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ macos-26, macos-26-intel, ubuntu-24.04-arm, ubuntu-latest ]
-        version: [ '2.12', '2.11', '2.10' ]
+        version: [ '2.13', '2.12', '2.11' ]
     steps:
       - uses: actions/checkout@v7
       - name: Test on ${{ matrix.os }}
@@ -42,7 +42,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ windows-latest ]
-        version: [ '2.12', '2.11', '2.10' ]
+        version: [ '2.13', '2.12', '2.11' ]
     steps:
       - uses: actions/checkout@v7
       - name: Test on ${{ matrix.os }}

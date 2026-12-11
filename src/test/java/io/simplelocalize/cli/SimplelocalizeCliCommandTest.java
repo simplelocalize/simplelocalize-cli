@@ -7,6 +7,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockserver.integration.ClientAndServer;
+import org.mockserver.matchers.MatchType;
 import org.mockserver.matchers.Times;
 import picocli.CommandLine;
 
@@ -23,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockserver.integration.ClientAndServer.startClientAndServer;
 import static org.mockserver.model.HttpRequest.request;
 import static org.mockserver.model.HttpResponse.response;
+import static org.mockserver.model.JsonBody.json;
 
 @ExtendWith(MockitoExtension.class)
 class SimplelocalizeCliCommandTest
@@ -383,6 +385,63 @@ class SimplelocalizeCliCommandTest
             "--apiKey", "my-api-key",
             "--baseUrl", MOCK_SERVER_BASE_URL,
             "--languageKeys", "pl,en"
+    };
+    commandLine.parseArgs(args);
+
+    //when
+    int execute = commandLine.execute(args);
+
+    //then
+    assertEquals(0, execute);
+  }
+
+  @Test
+  void startAutoTranslationWithReplaceOutdatedAndSkipReviewed()
+  {
+    // given
+    mockServer.when(request()
+                            .withMethod("GET")
+                            .withPath("/api/v2/jobs/job-pl")
+                            .withHeader("X-SimpleLocalize-Token", "my-api-key"),
+                    Times.exactly(1))
+            .respond(
+                    response()
+                            .withStatusCode(200)
+                            .withBody("""
+                                    {
+                                      "msg": "OK",
+                                      "status": 200,
+                                      "data": {"jobId": "job-pl", "status": "SUCCESS"}
+                                    }
+                                    """)
+            );
+    mockServer.when(request()
+                            .withMethod("POST")
+                            .withPath("/api/v2/jobs/auto-translate")
+                            .withHeader("X-SimpleLocalize-Token", "my-api-key")
+                            .withBody(json("{\"options\": [\"REPLACE_OUTDATED\", \"SKIP_REVIEWED\"]}", MatchType.ONLY_MATCHING_FIELDS))
+                    ,
+                    Times.exactly(1))
+            .respond(
+                    response()
+                            .withStatusCode(200)
+                            .withBody("""
+                                    {
+                                      "msg": "OK",
+                                      "status": 200,
+                                      "data": [{"jobId": "job-pl", "state": "RUNNING"}]
+                                    }
+                                    """)
+                            .withDelay(TimeUnit.MILLISECONDS, 200)
+            );
+    SimplelocalizeCliCommand app = new SimplelocalizeCliCommand();
+    CommandLine commandLine = new CommandLine(app);
+    String[] args = {"auto-translate",
+            "--apiKey", "my-api-key",
+            "--baseUrl", MOCK_SERVER_BASE_URL,
+            "--languageKeys", "pl,en",
+            "--replaceOutdated",
+            "--skipReviewed"
     };
     commandLine.parseArgs(args);
 

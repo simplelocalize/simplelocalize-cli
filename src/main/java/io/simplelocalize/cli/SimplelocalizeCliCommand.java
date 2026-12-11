@@ -332,6 +332,8 @@ public class SimplelocalizeCliCommand implements Runnable
           @Option(names = {"--autoTranslateLanguageKey", "--languageKey", "--languageKeys"}, description = "(Optional) Project language keys to auto-translate", split = ",") List<String> languageKeys,
           @Option(names = {"--autoTranslateOptions", "--options"}, description = "(Optional) Auto-translate options") List<String> autoTranslateOptions,
           @Option(names = {"--force"}, description = "(Optional) Force auto-translation for all translations") Boolean forceAutoTranslate,
+          @Option(names = {"--replaceOutdated"}, description = "(Optional) Auto-translate also translations made for an old source text") Boolean replaceOutdated,
+          @Option(names = {"--skipReviewed"}, description = "(Optional) Keep accepted translations, also with --force or --replaceOutdated") Boolean skipReviewed,
           @Option(names = {"--baseUrl"}, description = "(Optional) Set custom server URL") String baseUrl
   )
   {
@@ -363,6 +365,16 @@ public class SimplelocalizeCliCommand implements Runnable
       if (Boolean.TRUE.equals(forceAutoTranslate))
       {
         effectiveAutoTranslateOptions.add("FORCE_REPLACE");
+      }
+
+      if (Boolean.TRUE.equals(replaceOutdated))
+      {
+        effectiveAutoTranslateOptions.add("REPLACE_OUTDATED");
+      }
+
+      if (Boolean.TRUE.equals(skipReviewed))
+      {
+        effectiveAutoTranslateOptions.add("SKIP_REVIEWED");
       }
       configuration.setAutoTranslateOptions(effectiveAutoTranslateOptions);
       this.effectiveCommandConfiguration = configuration;
