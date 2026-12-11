@@ -11,8 +11,9 @@
 SimpleLocalize CLI is a command-line tool that allows you to manage translations in your software project,
 and it's a great tool for CI/CD pipelines and localization automation.
 
-- [Synchronize files](https://simplelocalize.io/auto-translation/) - keep in sync all your translation files
+- [Synchronize files](https://simplelocalize.io/command-line-tool/) - keep in sync all your translation files
 - [Auto-translate](https://simplelocalize.io/auto-translation/) - auto-translate texts in seconds
+- [Check translations](https://simplelocalize.io/docs/cli/check-translations/) - stop a release when translations are not ready
 - [Host translations](https://simplelocalize.io/translation-hosting/) - manage your hosted translations
 - [GitHub Actions support](https://github.com/simplelocalize/github-action-cli/) - seamless integration with GitHub Actions
 
@@ -22,27 +23,27 @@ The installation process is automated by command-line scripts. Both scripts for 
 
 ```bash
 # macOS / Linux / Windows (WSL) 
-curl -s https://get.simplelocalize.io/2.11/install | bash
+curl -s https://get.simplelocalize.io/2.13/install | bash
 
 # Windows (PowerShell)
-. { iwr -useb https://get.simplelocalize.io/2.11/install-windows } | iex;
+. { iwr -useb https://get.simplelocalize.io/2.13/install-windows } | iex;
 
 # npm - https://github.com/simplelocalize/simplelocalize-cli-npm
 npm install @simplelocalize/cli
 ```
 
-[GitHub Wiki: Installation](https://github.com/simplelocalize/simplelocalize-cli/wiki)
+[Documentation: Installation](https://simplelocalize.io/docs/cli/get-started/#installation)
 
 ## Usage
 
 The command-line tool offers several commands to execute. All of them requires Project API Key that is unique for each project. 
-You can set `apiKey` via [configuration file](/simplelocalize-cli/wiki/Configuration-file), pass it as parameter with `--apiKey` or by environment variable `SIMPLELOCALIZE_API_KEY`.
+You can set `apiKey` via [configuration file](https://simplelocalize.io/docs/cli/configuration/), pass it as parameter with `--apiKey` or by environment variable `SIMPLELOCALIZE_API_KEY`.
 
 ```bash
 simplelocalize [command] ...parameters
 ```
 
-[GitHub Wiki: Usage](https://github.com/simplelocalize/simplelocalize-cli/wiki)
+[Documentation: Get started](https://simplelocalize.io/docs/cli/get-started/)
 
 ## Upload translations
 
@@ -56,7 +57,7 @@ simplelocalize upload
   --uploadLanguageKey en
 ```
 
-[GitHub Wiki: Upload translations](/simplelocalize/simplelocalize-cli/wiki/Upload-translations)
+[Documentation: Upload translations](https://simplelocalize.io/docs/cli/upload-translations/)
 
 ## Download translations
 
@@ -70,7 +71,7 @@ simplelocalize download
   --downloadLanguageKey en,de,fr
 ```
 
-[GitHub Wiki: Download translations](/simplelocalize/simplelocalize-cli/wiki/Download-translations)
+[Documentation: Download translations](https://simplelocalize.io/docs/cli/download-translations/)
 
 ## Auto-translate strings
 
@@ -80,7 +81,21 @@ Auto-translate command starts auto-translation tasks for project languages and w
 simplelocalize auto-translate --apiKey PROJECT_API_KEY
 ```
 
-[GitHub Wiki: Auto-translate strings](/simplelocalize/simplelocalize-cli/wiki/Auto%E2%80%90translate-strings)
+[Documentation: Auto-translate](https://simplelocalize.io/docs/cli/auto-translate/)
+
+## Check translations
+
+Check command fails your CI/CD pipeline when translations are not ready to release: some are missing, not reviewed or have QA issues.
+
+```bash
+simplelocalize check
+  --apiKey PROJECT_API_KEY
+  --coverage 100
+  --acceptance 90
+  --quality HIGH
+```
+
+[Documentation: Check translations](https://simplelocalize.io/docs/cli/check-translations/)
 
 ## Translation Hosting
 
@@ -96,7 +111,7 @@ simplelocalize publish
   --environment _latest
 ```
 
-[GitHub Wiki: Pull resources](/simplelocalize/simplelocalize-cli/wiki/Translation-Hosting)
+[Documentation: Publish translations](https://simplelocalize.io/docs/cli/other-commands/#publish-translations)
 
 ### Pull resources
 
@@ -109,19 +124,19 @@ simplelocalize pull
   --environment _latest
 ```
 
-[GitHub Wiki: Pull resources](/simplelocalize/simplelocalize-cli/wiki/Translation-Hosting)
+[Documentation: Pull translations](https://simplelocalize.io/docs/cli/other-commands/#pull-translations)
 
 ## Additional commands
 
-### Initalize configuration file
+### Initialize configuration file
 
-Command creates a sample [configuration file](/simplelocalize/simplelocalize-cli/wiki/Configuration-file) in the current directory.
+Command creates a sample [configuration file](https://simplelocalize.io/docs/cli/configuration/) in the current directory.
 
 ```bash
 simplelocalize init
 ```
 
-[GitHub Wiki: Additional commands](/simplelocalize/simplelocalize-cli/wiki/Additional-commands)
+[Documentation: Initialize configuration file](https://simplelocalize.io/docs/cli/other-commands/#initialize-configuration-file)
 
 ### Get project details
 
@@ -131,7 +146,17 @@ Command gets project details and prints them.
 simplelocalize status --apiKey PROJECT_API_KEY
 ```
 
-[GitHub Wiki: Additional commands](/simplelocalize/simplelocalize-cli/wiki/Additional-commands)
+[Documentation: Get project details](https://simplelocalize.io/docs/cli/other-commands/#get-project-details)
+
+### Delete deprecated keys
+
+Command deletes translation keys deprecated more than given number of days ago. Without `--force` it only lists the keys.
+
+```bash
+simplelocalize cleanup --apiKey PROJECT_API_KEY --deprecatedOlderThan 30 --force
+```
+
+[Documentation: Delete deprecated keys](https://simplelocalize.io/docs/cli/other-commands/#delete-deprecated-keys)
 
 ### Purge translations
 
@@ -141,7 +166,7 @@ Command removes all translations, translation keys and languages.
 simplelocalize purge --apiKey PROJECT_API_KEY
 ```
 
-[GitHub Wiki: Additional commands](/simplelocalize/simplelocalize-cli/wiki/Additional-commands)
+[Documentation: Purge translations](https://simplelocalize.io/docs/cli/other-commands/#purge-translations)
 
 ### Extract translation keys
 
@@ -151,18 +176,18 @@ Extract command finds translation keys and translations from the source code.
 simplelocalize extract --searchDir SEARCH_DIRECTORY --projectType PROJECT_TYPE 
 ```
 
-[GitHub Wiki: Additional commands](/simplelocalize/simplelocalize-cli/wiki/Additional-commands)
+[Documentation: Extract translation keys](https://simplelocalize.io/docs/cli/i18n-keys-extraction/)
 
 ## Configuration file
 
-Create configuration file to to simplify the bash commands. Arguments used in command always override properties set in the configuration file.
+Create configuration file to simplify the bash commands. Arguments used in command always override properties set in the configuration file.
 
 ```bash
 # It load simplelocalize.yml file by default
 simplelocalize upload
 ```
 
-[GitHub Wiki: Configuration file](/simplelocalize/simplelocalize-cli/wiki/Configuration-file)
+[Documentation: Configuration file](https://simplelocalize.io/docs/cli/configuration/)
 
 ### Language mapping (2.11+)
 
@@ -196,7 +221,6 @@ export http_proxy=http://someproxy.com:8080
 export http_proxy=http://user:password@someproxy.com:8080
 ```
 
-[GitHub Wiki: Proxy support](/simplelocalize/simplelocalize-cli/wiki/Proxy-Support)
 
 ## Support
 
