@@ -114,6 +114,14 @@ public class DownloadCommand implements CliCommand
       client.downloadFile(fileToDownload, downloadPath);
     }
     log.info("Successfully downloaded all files");
+    final long languages = downloadableFiles.stream().map(DownloadableFile::language).filter(StringUtils::isNotEmpty).distinct().count();
+    if (languages > 0)
+    {
+      log.info("Summary: files: {}, languages: {}", downloadableFiles.size(), languages);
+    } else
+    {
+      log.info("Summary: files: {}", downloadableFiles.size());
+    }
   }
 
   private DownloadableFile mapLanguage(DownloadableFile downloadableFile, List<LanguageTransform> languageTransforms)

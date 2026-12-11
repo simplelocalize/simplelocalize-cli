@@ -71,12 +71,22 @@ public class SimpleLocalizeClient
     return System.getenv("SIMPLELOCALIZE_API_KEY");
   }
 
-  public void uploadFile(UploadRequest uploadRequest) throws IOException, InterruptedException
+  public String uploadFile(UploadRequest uploadRequest) throws IOException, InterruptedException
   {
     URI uri = uriFactory.buildUploadUri(uploadRequest, false);
     HttpRequest httpRequest = httpRequestFactory.createUploadFileRequest(uri, uploadRequest);
     HttpResponse<String> httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
     throwOnError(httpResponse);
+    return httpResponse.body();
+  }
+
+  public String finishUpload(String uploadId, int files) throws IOException, InterruptedException
+  {
+    URI uri = uriFactory.buildFinishUploadUri(uploadId, files);
+    HttpRequest httpRequest = httpRequestFactory.createBaseRequest(uri).POST(HttpRequest.BodyPublishers.noBody()).build();
+    HttpResponse<String> httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+    throwOnError(httpResponse);
+    return httpResponse.body();
   }
 
   public String previewFile(UploadRequest uploadRequest) throws IOException, InterruptedException
@@ -207,16 +217,44 @@ public class SimpleLocalizeClient
     return httpResponse.body();
   }
 
-  public String getAutoTranslationJobs() throws IOException, InterruptedException
+  public String fetchProjectProgress() throws IOException, InterruptedException
   {
-    URI getProjectUri = uriFactory.buildGetRunningAutoTranslationJobsUri();
-    HttpRequest httpRequest = httpRequestFactory.createGetRequest(getProjectUri).build();
+    URI uri = uriFactory.buildGetProjectProgressUri();
+    HttpRequest httpRequest = httpRequestFactory.createGetRequest(uri).build();
     HttpResponse<String> httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
     throwOnError(httpResponse);
     return httpResponse.body();
   }
 
-  public void startAutoTranslation(List<String> languageKeys, List<String> options) throws IOException, InterruptedException
+  public String fetchJob(String jobId) throws IOException, InterruptedException
+  {
+    URI uri = uriFactory.buildGetJobUri(jobId);
+    HttpRequest httpRequest = httpRequestFactory.createGetRequest(uri).build();
+    HttpResponse<String> httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+    throwOnError(httpResponse);
+    return httpResponse.body();
+  }
+
+  /**
+   * @return id of the started job, empty when QA checks are already running in the project
+   */
+  public Optional<String> startQualityCheck() throws IOException, InterruptedException
+  {
+    URI uri = uriFactory.buildStartQualityCheckUri();
+    HttpRequest httpRequest = httpRequestFactory.createBaseRequest(uri).POST(HttpRequest.BodyPublishers.noBody()).build();
+    HttpResponse<String> httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+    if (httpResponse.statusCode() == 409)
+    {
+      return Optional.empty();
+    }
+    throwOnError(httpResponse);
+    return Optional.of(JsonPath.read(httpResponse.body(), "$.data.jobId"));
+  }
+
+  /**
+   * @return ids of the started jobs, one per language
+   */
+  public List<String> startAutoTranslation(List<String> languageKeys, List<String> options) throws IOException, InterruptedException
   {
     URI startAutoTranslationUri = uriFactory.buildStartAutoTranslationUri();
     HttpRequest httpRequest = httpRequestFactory.createBaseRequest(startAutoTranslationUri)
@@ -224,6 +262,7 @@ public class SimpleLocalizeClient
             .POST(ClientBodyBuilders.ofStartAutoTranslation(languageKeys, options)).build();
     HttpResponse<String> httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
     throwOnError(httpResponse);
+    return JsonPath.read(httpResponse.body(), "$.data[*].jobId");
   }
 
   public void publish(String environment) throws IOException, InterruptedException
@@ -242,6 +281,24 @@ public class SimpleLocalizeClient
     throwOnError(httpResponse);
   }
 
+
+  public String fetchDeprecatedKeys(int olderThanDays) throws IOException, InterruptedException
+  {
+    URI uri = uriFactory.buildDeprecatedKeysUri(olderThanDays);
+    HttpRequest httpRequest = httpRequestFactory.createGetRequest(uri).build();
+    HttpResponse<String> httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+    throwOnError(httpResponse);
+    return httpResponse.body();
+  }
+
+  public String deleteDeprecatedKeys(int olderThanDays) throws IOException, InterruptedException
+  {
+    URI uri = uriFactory.buildDeprecatedKeysUri(olderThanDays);
+    HttpRequest httpRequest = httpRequestFactory.createDeleteRequest(uri).build();
+    HttpResponse<String> httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+    throwOnError(httpResponse);
+    return httpResponse.body();
+  }
 
   public void sendException(Configuration configuration, Exception exception) throws IOException, InterruptedException
   {

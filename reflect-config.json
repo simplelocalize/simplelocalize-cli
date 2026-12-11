@@ -44,6 +44,8 @@
         ]
       },
       { "name" : "status", "parameterTypes" : ["java.lang.String", "java.lang.String"] },
+      { "name" : "cleanup", "parameterTypes" : ["java.lang.String", "java.lang.Integer", "java.lang.Boolean", "java.lang.String"] },
+      { "name" : "check", "parameterTypes" : ["java.lang.String", "java.lang.Integer", "java.lang.Integer", "java.lang.String", "java.util.List", "java.lang.String"] },
       { "name" : "upload", "parameterTypes" : [
         "java.lang.String",
         "java.lang.String",
@@ -71,6 +73,13 @@
   },
   {
     "name" : "io.simplelocalize.cli.client.dto.proxy.Configuration",
+    "allDeclaredConstructors" : true,
+    "allPublicConstructors" : true,
+    "allDeclaredMethods" : true,
+    "allPublicMethods" : true
+  },
+  {
+    "name" : "io.simplelocalize.cli.client.dto.proxy.Check",
     "allDeclaredConstructors" : true,
     "allPublicConstructors" : true,
     "allDeclaredMethods" : true,

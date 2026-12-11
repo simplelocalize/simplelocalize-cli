@@ -3,8 +3,8 @@ package io.simplelocalize.cli.command;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import io.simplelocalize.cli.client.SimpleLocalizeClient;
 import io.simplelocalize.cli.client.dto.proxy.Configuration;
+import io.simplelocalize.cli.exception.ApiRequestException;
 import io.simplelocalize.cli.util.TestLogEventFactory;
-import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -15,180 +15,91 @@ import java.io.IOException;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @ExtendWith(MockitoExtension.class)
 class AutoTranslationCommandTest
 {
+  private static final String RUNNING_JOB = """
+          {"msg": "OK", "status": 200, "data": {"jobId": "job", "progress": 0.5, "status": "RUNNING"}}
+          """;
+  private static final String FINISHED_JOB = """
+          {"msg": "OK", "status": 200, "data": {"jobId": "job", "progress": 1, "status": "SUCCESS", "numberOfChanges": 15}}
+          """;
+  private static final String FAILED_JOB = """
+          {"msg": "OK", "status": 200, "data": {"jobId": "job", "progress": 0.5, "status": "FAILED", "message": "Plan limit reached", "errorDetails": "Upgrade your plan"}}
+          """;
 
   @Mock
   private SimpleLocalizeClient client = new SimpleLocalizeClient("https://simplelocalize.io", "my-api-key");
 
   @Test
-  void shouldStartNewAutoTranslationJobsForAllLanguages() throws IOException, InterruptedException
+  void shouldStartAutoTranslationForAllLanguagesAndWaitForAllJobs() throws IOException, InterruptedException
   {
     //given
     Configuration configuration = Configuration.defaultConfiguration();
-    Mockito.when(client.getAutoTranslationJobs())
-            .thenReturn("""
-                    {
-                       "msg": "OK",
-                       "status": 200,
-                       "data": []
-                    }
-                    """);
+    Mockito.when(client.startAutoTranslation(List.of(), List.of())).thenReturn(List.of("job-de", "job-pl"));
+    Mockito.when(client.fetchJob("job-de")).thenReturn(RUNNING_JOB.replace("RUNNING", "QUEUED"), RUNNING_JOB, FINISHED_JOB);
+    Mockito.when(client.fetchJob("job-pl")).thenReturn(FINISHED_JOB);
 
     AutoTranslationCommand autoTranslationCommand = new AutoTranslationCommand(client, configuration);
-
     List<ILoggingEvent> logEventList = TestLogEventFactory.createAndGetLogEventList(autoTranslationCommand.getClass());
 
     //when
     autoTranslationCommand.invoke();
 
     //then
-    Mockito.verify(client, Mockito.times(2)).getAutoTranslationJobs();
-    Mockito.verify(client, Mockito.times(1)).startAutoTranslation(List.of(), List.of());
-
-    assertThat(logEventList.get(0).getFormattedMessage()).isEqualTo("Starting auto-translation for all languages");
-    assertThat(logEventList.get(1).getFormattedMessage()).isEqualTo("Auto-translation started");
-    assertThat(logEventList.get(2).getFormattedMessage()).isEqualTo("Auto-translation finished");
-
+    Mockito.verify(client, Mockito.times(3)).fetchJob("job-de");
+    Mockito.verify(client, Mockito.times(1)).fetchJob("job-pl");
+    assertThat(logEventList).extracting(ILoggingEvent::getFormattedMessage).containsExactly(
+            "Starting auto-translation for all languages",
+            "Auto-translation started",
+            "Auto-translated texts: 30, languages: 2",
+            "Auto-translation finished"
+    );
   }
 
-
   @Test
-  void shouldStartNewAutoTranslationJobsForSelectedLanguagesWhenSomeJobsAreAlreadyRunning() throws IOException, InterruptedException
+  void shouldStartAutoTranslationForSelectedLanguages() throws IOException, InterruptedException
   {
     //given
     Configuration configuration = Configuration.defaultConfiguration();
     configuration.setAutoTranslateLanguageKeys(List.of("en", "pl"));
-
-    Mockito.when(client.getAutoTranslationJobs())
-            .thenReturn("""
-                    {
-                       "msg": "OK",
-                       "status": 200,
-                       "data": [
-                         {
-                           "jobId": "sample-job-id-old-running",
-                           "progress": 0.56,
-                           "state": "RUNNING",
-                           "message": "sample-message",
-                           "type": "AUTO_TRANSLATION",
-                           "started": "2023-06-14T14:31:25.626Z",
-                           "metadata": {
-                             "additionalProp1": "string",
-                             "additionalProp2": "string",
-                             "additionalProp3": "string"
-                           }
-                         }
-                       ]
-                    }
-                    """,
-                    """
-                    {
-                       "msg": "OK",
-                       "status": 200,
-                       "data": []
-                    }
-                    """,
-                    """
-                    {
-                       "msg": "OK",
-                       "status": 200,
-                       "data": [
-                         {
-                           "jobId": "sample-job-id-newly-created",
-                           "progress": 0.01,
-                           "state": "RUNNING",
-                           "message": "sample-message",
-                           "type": "AUTO_TRANSLATION",
-                           "started": "2023-06-14T14:31:25.626Z",
-                           "metadata": {
-                             "additionalProp1": "string",
-                             "additionalProp2": "string",
-                             "additionalProp3": "string"
-                           }
-                         }
-                       ]
-                    }
-                    """,
-                    """
-                    {
-                       "msg": "OK",
-                       "status": 200,
-                       "data": []
-                    }
-                    """
-                    );
-
-    AutoTranslationCommand autoTranslationCommand = new AutoTranslationCommand(client, configuration);
-
-    List<ILoggingEvent> logEventList = TestLogEventFactory.createAndGetLogEventList(autoTranslationCommand.getClass());
+    Mockito.when(client.startAutoTranslation(List.of("en", "pl"), List.of())).thenReturn(List.of("job-pl"));
+    Mockito.when(client.fetchJob("job-pl")).thenReturn(FINISHED_JOB);
 
     //when
-    autoTranslationCommand.invoke();
+    new AutoTranslationCommand(client, configuration).invoke();
 
     //then
-    Mockito.verify(client, Mockito.times(4)).getAutoTranslationJobs();
-    Mockito.verify(client, Mockito.times(1)).startAutoTranslation(List.of("en", "pl"), List.of());
-
-    assertThat(logEventList.get(0).getFormattedMessage()).isEqualTo("Waiting for auto-translation to finish");
-    assertThat(logEventList.get(1).getFormattedMessage()).isEqualTo("Starting auto-translation for languages: [en, pl]");
-    assertThat(logEventList.get(2).getFormattedMessage()).isEqualTo("Auto-translation started");
-    assertThat(logEventList.get(3).getFormattedMessage()).isEqualTo("Auto-translation finished");
-
+    Mockito.verify(client).startAutoTranslation(List.of("en", "pl"), List.of());
   }
 
   @Test
-  void getRunningJobsCount() throws IOException, InterruptedException
+  void shouldFailAfterAllJobsAreFinishedWhenOneOfThemFailed() throws IOException, InterruptedException
   {
     //given
-    Configuration configuration = Configuration.defaultConfiguration();
+    Mockito.when(client.startAutoTranslation(List.of(), List.of())).thenReturn(List.of("job-de", "job-pl"));
+    Mockito.when(client.fetchJob("job-de")).thenReturn(FAILED_JOB);
+    Mockito.when(client.fetchJob("job-pl")).thenReturn(FINISHED_JOB);
 
-    Mockito.when(client.getAutoTranslationJobs())
-            .thenReturn("""
-                    {
-                       "msg": "OK",
-                       "status": 200,
-                       "data": [
-                         {
-                           "jobId": "sample-job-id-1",
-                           "progress": 0.56,
-                           "state": "RUNNING",
-                           "message": "sample-message",
-                           "type": "AUTO_TRANSLATION",
-                           "started": "2023-06-14T14:31:25.626Z",
-                           "metadata": {
-                             "additionalProp1": "string",
-                             "additionalProp2": "string",
-                             "additionalProp3": "string"
-                           }
-                         },
-                         {
-                           "jobId": "sample-job-id-2",
-                           "progress": 0.70,
-                           "state": "RUNNING",
-                           "message": "sample-message",
-                           "type": "AUTO_TRANSLATION",
-                           "started": "2023-06-14T14:31:25.626Z",
-                           "metadata": {
-                             "additionalProp1": "string",
-                             "additionalProp2": "string",
-                             "additionalProp3": "string"
-                           }
-                         }
-                       ]
-                    }
-                    """);
+    //when & then
+    assertThatThrownBy(() -> new AutoTranslationCommand(client, Configuration.defaultConfiguration()).invoke())
+            .isInstanceOf(ApiRequestException.class)
+            .hasMessage("Auto-translation failed: Plan limit reached: Upgrade your plan");
+    Mockito.verify(client).fetchJob("job-pl");
+  }
 
-    AutoTranslationCommand autoTranslationCommand = new AutoTranslationCommand(client, configuration);
+  @Test
+  void shouldNotWaitWhenNoJobsWereStarted() throws IOException, InterruptedException
+  {
+    //given
+    Mockito.when(client.startAutoTranslation(List.of(), List.of())).thenReturn(List.of());
 
     //when
-    int result = autoTranslationCommand.getRunningJobsCount();
+    new AutoTranslationCommand(client, Configuration.defaultConfiguration()).invoke();
 
     //then
-    Assertions.assertThat(result).isEqualTo(2);
-
-    Mockito.verify(client, Mockito.times(1)).getAutoTranslationJobs();
+    Mockito.verify(client, Mockito.never()).fetchJob(Mockito.any());
   }
 }

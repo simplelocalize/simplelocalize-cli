@@ -1,9 +1,11 @@
 package io.simplelocalize.cli;
 
 import io.simplelocalize.cli.client.SimpleLocalizeClient;
+import io.simplelocalize.cli.client.dto.proxy.Check;
 import io.simplelocalize.cli.client.dto.proxy.Configuration;
 import io.simplelocalize.cli.command.*;
 import io.simplelocalize.cli.configuration.ConfigurationLoader;
+import io.simplelocalize.cli.exception.CheckFailedException;
 import io.simplelocalize.cli.util.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -424,6 +426,74 @@ public class SimplelocalizeCliCommand implements Runnable
   }
 
   @Command(
+          name = "check",
+          description = "Check if translations are ready to release, exits with code 1 if they are not. Use 'simplelocalize check --help' to learn more about the parameters.")
+  public Integer check(
+          @Option(names = {"--apiKey"}, description = "Project API Key") String apiKey,
+          @Option(names = {"--coverage"}, description = "(Optional) Minimum percentage of translated keys in every language. Default: 100 if no other check is set") Integer coverage,
+          @Option(names = {"--acceptance"}, description = "(Optional) Minimum percentage of reviewed translations in every language except the default one") Integer acceptance,
+          @Option(names = {"--quality"}, description = "(Optional) Run QA checks and fail on issues with given or higher severity: LOW, MEDIUM or HIGH") String quality,
+          @Option(names = {"--checkLanguageKeys", "--languageKey", "--languageKeys"}, split = ",", description = "(Optional) Check only given language keys, use comma separated values for multiple keys") List<String> languageKeys,
+          @Option(names = {"--baseUrl"}, description = "(Optional) Set custom server URL") String baseUrl
+  )
+  {
+    try
+    {
+      ConfigurationLoader configurationLoader = new ConfigurationLoader();
+      Configuration configuration = configurationLoader.loadOrGetDefault(configurationFilePath);
+      if (StringUtils.isNotEmpty(baseUrl))
+      {
+        configuration.setBaseUrl(baseUrl);
+      }
+
+      if (StringUtils.isNotEmpty(apiKey))
+      {
+        configuration.setApiKey(apiKey);
+      }
+
+      if (configuration.getCheck() == null)
+      {
+        // 'check:' without any value in the configuration file
+        configuration.setCheck(new Check());
+      }
+
+      if (coverage != null)
+      {
+        configuration.getCheck().setCoverage(coverage);
+      }
+
+      if (acceptance != null)
+      {
+        configuration.getCheck().setAcceptance(acceptance);
+      }
+
+      if (StringUtils.isNotEmpty(quality))
+      {
+        configuration.getCheck().setQuality(quality);
+      }
+
+      if (languageKeys != null && !languageKeys.isEmpty())
+      {
+        configuration.getCheck().setLanguageKeys(languageKeys);
+      }
+
+      this.effectiveCommandConfiguration = configuration;
+      SimpleLocalizeClient client = SimpleLocalizeClient.create(configuration.getBaseUrl(), configuration.getApiKey());
+      CheckCommand command = new CheckCommand(client, configuration);
+      command.invoke();
+    } catch (CheckFailedException e)
+    {
+      // not a CLI error, so it is not reported as an exception and has its own exit code
+      log.error(e.getMessage());
+      return CommandLine.ExitCode.SOFTWARE;
+    } catch (Exception e)
+    {
+      handleException(e);
+    }
+    return CommandLine.ExitCode.OK;
+  }
+
+  @Command(
           name = "publish",
           description = "Publish translations to Translation Hosting. Use 'simplelocalize publish --help' to learn more about the parameters.")
   public void publish(
@@ -486,6 +556,40 @@ public class SimplelocalizeCliCommand implements Runnable
       this.effectiveCommandConfiguration = configuration;
       SimpleLocalizeClient client = SimpleLocalizeClient.create(configuration.getBaseUrl(), configuration.getApiKey());
       PurgeCommand command = new PurgeCommand(client, force);
+      command.invoke();
+    } catch (Exception e)
+    {
+      handleException(e);
+    }
+  }
+
+  @Command(
+          name = "cleanup",
+          description = "Delete deprecated translation keys. Use 'simplelocalize cleanup --help' to learn more about the parameters.")
+  public void cleanup(
+          @Option(names = {"--apiKey"}, description = "Project API Key") String apiKey,
+          @Option(names = {"--deprecatedOlderThan"}, required = true, description = "Delete keys deprecated more than given number of days ago") Integer deprecatedOlderThan,
+          @Option(names = {"--force"}, description = "(Optional) Delete the keys. Without this option the command only lists keys to delete", defaultValue = "false") Boolean force,
+          @Option(names = {"--baseUrl"}, description = "(Optional) Set custom server URL") String baseUrl
+  )
+  {
+    try
+    {
+      ConfigurationLoader configurationLoader = new ConfigurationLoader();
+      Configuration configuration = configurationLoader.loadOrGetDefault(configurationFilePath);
+      if (StringUtils.isNotEmpty(baseUrl))
+      {
+        configuration.setBaseUrl(baseUrl);
+      }
+
+      if (StringUtils.isNotEmpty(apiKey))
+      {
+        configuration.setApiKey(apiKey);
+      }
+
+      this.effectiveCommandConfiguration = configuration;
+      SimpleLocalizeClient client = SimpleLocalizeClient.create(configuration.getBaseUrl(), configuration.getApiKey());
+      CleanupCommand command = new CleanupCommand(client, deprecatedOlderThan, Boolean.TRUE.equals(force));
       command.invoke();
     } catch (Exception e)
     {

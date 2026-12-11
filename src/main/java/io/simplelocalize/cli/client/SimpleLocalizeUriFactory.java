@@ -111,6 +111,12 @@ public class SimpleLocalizeUriFactory
       endpointUrl += "&translationKey=" + translationKey;
     }
 
+    String uploadId = uploadRequest.uploadId();
+    if (StringUtils.isNotEmpty(uploadId))
+    {
+      endpointUrl += "&uploadId=" + uploadId;
+    }
+
     Path filePath = uploadRequest.path();
     String fileName = filePath.getFileName().toString();
     if (StringUtils.isNotEmpty(fileName))
@@ -125,6 +131,11 @@ public class SimpleLocalizeUriFactory
     }
 
     return URI.create(endpointUrl);
+  }
+
+  URI buildFinishUploadUri(String uploadId, int files)
+  {
+    return URI.create(baseUrl + "/cli/v2/upload/" + uploadId + "/finish?files=" + files);
   }
 
   URI buildGetProjectUri()
@@ -152,9 +163,24 @@ public class SimpleLocalizeUriFactory
     return URI.create(baseUrl + "/api/v1/file-formats");
   }
 
-  URI buildGetRunningAutoTranslationJobsUri()
+  URI buildGetProjectProgressUri()
   {
-    return URI.create(baseUrl + "/api/v2/jobs?status=RUNNING&type=AUTO_TRANSLATION");
+    return URI.create(baseUrl + "/api/v2/project/progress");
+  }
+
+  URI buildGetJobUri(String jobId)
+  {
+    return URI.create(baseUrl + "/api/v2/jobs/" + jobId);
+  }
+
+  URI buildDeprecatedKeysUri(int olderThanDays)
+  {
+    return URI.create(baseUrl + "/api/v1/translation-keys/deprecated?source=CLI&olderThanDays=" + olderThanDays);
+  }
+
+  URI buildStartQualityCheckUri()
+  {
+    return URI.create(baseUrl + "/api/v1/qa/validate");
   }
 
   public URI buildStartAutoTranslationUri()

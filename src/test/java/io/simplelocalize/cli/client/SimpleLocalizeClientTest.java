@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockserver.integration.ClientAndServer;
 import org.mockserver.matchers.Times;
+import org.mockserver.model.HttpRequest;
 import org.mockserver.model.MediaType;
 
 import java.nio.charset.StandardCharsets;
@@ -150,6 +151,124 @@ public class SimpleLocalizeClientTest
             .hasMessage("failure message");
 
     logEventList.forEach(logEvent -> assertThat(logEvent.getFormattedMessage()).isEqualTo("Request failed: failure message"));
+  }
+
+  @Test
+  void shouldSendUploadIdAndFinishUpload() throws Exception
+  {
+    //given
+    SimpleLocalizeClient client = new SimpleLocalizeClient(MOCK_SERVER_BASE_URL, "finish-upload-key");
+    mockServer.when(request()
+                            .withMethod("POST")
+                            .withPath("/cli/v2/upload")
+                            .withQueryStringParameter("uploadId", "my-upload-id")
+                            .withHeader("X-SimpleLocalize-Token", "finish-upload-key"),
+                    Times.exactly(1))
+            .respond(response().withStatusCode(200).withBody("{\"data\": {\"newKeys\": 1}}"));
+    mockServer.when(request()
+                            .withMethod("POST")
+                            .withPath("/cli/v2/upload/my-upload-id/finish")
+                            .withQueryStringParameter("files", "2")
+                            .withHeader("X-SimpleLocalize-Token", "finish-upload-key"),
+                    Times.exactly(1))
+            .respond(response().withStatusCode(200).withBody("{\"data\": {\"deletedKeys\": 3}}"));
+    UploadRequest uploadRequest = UploadRequest.builder()
+            .withPath(Path.of("./junit/mock-server/test.json"))
+            .withFormat("multi-language-json")
+            .withOptions(List.of())
+            .withUploadId("my-upload-id")
+            .build();
+
+    //when & then
+    assertThat(client.uploadFile(uploadRequest)).contains("newKeys");
+    assertThat(client.finishUpload("my-upload-id", 2)).contains("deletedKeys");
+  }
+
+  @Test
+  void shouldNotSendUploadIdWhenItIsNotSet() throws Exception
+  {
+    //given
+    SimpleLocalizeClient client = new SimpleLocalizeClient(MOCK_SERVER_BASE_URL, "no-upload-id-key");
+    mockServer.when(request().withPath("/cli/v2/upload").withHeader("X-SimpleLocalize-Token", "no-upload-id-key"), Times.exactly(1))
+            .respond(response().withStatusCode(200).withBody("{}"));
+
+    //when
+    client.uploadFile(UploadRequest.builder()
+            .withPath(Path.of("./junit/mock-server/test.json"))
+            .withFormat("multi-language-json")
+            .withOptions(List.of())
+            .build());
+
+    //then
+    assertThat(List.of(mockServer.retrieveRecordedRequests(request().withHeader("X-SimpleLocalize-Token", "no-upload-id-key"))))
+            .singleElement()
+            .satisfies(httpRequest -> assertThat(((HttpRequest) httpRequest).getFirstQueryStringParameter("uploadId")).isEmpty());
+  }
+
+  @Test
+  void shouldListAndDeleteDeprecatedKeys() throws Exception
+  {
+    //given
+    SimpleLocalizeClient client = new SimpleLocalizeClient(MOCK_SERVER_BASE_URL, "deprecated-keys-key");
+    for (String method : List.of("GET", "DELETE"))
+    {
+      mockServer.when(request()
+                              .withMethod(method)
+                              .withPath("/api/v1/translation-keys/deprecated")
+                              .withQueryStringParameter("olderThanDays", "45")
+                              .withHeader("X-SimpleLocalize-Token", "deprecated-keys-key"),
+                      Times.exactly(1))
+              .respond(response().withStatusCode(200).withBody("response of " + method));
+    }
+
+    //when & then
+    assertThat(client.fetchDeprecatedKeys(45)).isEqualTo("response of GET");
+    assertThat(client.deleteDeprecatedKeys(45)).isEqualTo("response of DELETE");
+  }
+
+  @Test
+  void shouldStartQualityCheckWhenItIsNotRunning() throws Exception
+  {
+    //given
+    SimpleLocalizeClient client = new SimpleLocalizeClient(MOCK_SERVER_BASE_URL, "quality-check-key");
+    HttpRequest qualityCheckRequest = request()
+            .withMethod("POST")
+            .withPath("/api/v1/qa/validate")
+            .withHeader("X-SimpleLocalize-Token", "quality-check-key");
+    mockServer.when(qualityCheckRequest, Times.exactly(1))
+            .respond(response().withStatusCode(409).withBody("{\"msg\": \"quality check is already running for this project\", \"code\": \"JOB_ALREADY_RUNNING\"}"));
+    mockServer.when(qualityCheckRequest, Times.exactly(1))
+            .respond(response().withStatusCode(200).withBody("{\"data\": {\"jobId\": \"my-job\"}}"));
+    mockServer.when(qualityCheckRequest, Times.exactly(1))
+            .respond(response().withStatusCode(429).withBody("{\"msg\": \"Too many checks\"}"));
+
+    //when & then
+    assertThat(client.startQualityCheck()).isEmpty();
+    assertThat(client.startQualityCheck()).contains("my-job");
+    Assertions.assertThatThrownBy(client::startQualityCheck).isInstanceOf(ApiRequestException.class).hasMessage("Too many checks");
+  }
+
+  @Test
+  void shouldStartAutoTranslationAndReturnJobs() throws Exception
+  {
+    //given
+    SimpleLocalizeClient client = new SimpleLocalizeClient(MOCK_SERVER_BASE_URL, "auto-translation-key");
+    mockServer.when(request()
+                            .withMethod("POST")
+                            .withPath("/api/v2/jobs/auto-translate")
+                            .withHeader("X-SimpleLocalize-Token", "auto-translation-key"),
+                    Times.exactly(1))
+            .respond(response().withStatusCode(200).withBody("{\"data\": [{\"jobId\": \"job-de\", \"state\": \"RUNNING\"}, {\"jobId\": \"job-pl\", \"state\": \"RUNNING\"}]}"));
+    mockServer.when(request()
+                            .withMethod("GET")
+                            .withPath("/api/v2/jobs/job-de")
+                            .withHeader("X-SimpleLocalize-Token", "auto-translation-key"),
+                    Times.exactly(1))
+            .respond(response().withStatusCode(200).withBody("{\"data\": {\"jobId\": \"job-de\", \"status\": \"SUCCESS\"}}"));
+
+    //when & then
+    assertThat(client.startAutoTranslation(List.of(), List.of())).containsExactly("job-de", "job-pl");
+    assertThat(client.fetchJob("job-de")).contains("SUCCESS");
   }
 
   @Test

@@ -1,6 +1,7 @@
 package io.simplelocalize.cli.configuration;
 
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import io.simplelocalize.cli.client.dto.proxy.Check;
 import io.simplelocalize.cli.client.dto.proxy.Configuration;
 import io.simplelocalize.cli.client.dto.proxy.LanguageTransform;
 import io.simplelocalize.cli.exception.ConfigurationException;
@@ -104,6 +105,9 @@ class ConfigurationLoaderTest
             .containsExactlyInAnyOrder(
                     Tuple.tuple("en", "english"),
                     Tuple.tuple("pl_PL", "polish"));
+
+    // check
+    Assertions.assertThat(configuration.getCheck()).isEqualTo(new Check(100, 90, "HIGH", List.of("pl", "de")));
 
     // auto-translate
     Assertions.assertThat(configuration.getAutoTranslateLanguageKeys()).isNotNull().containsExactlyInAnyOrder("en", "de");

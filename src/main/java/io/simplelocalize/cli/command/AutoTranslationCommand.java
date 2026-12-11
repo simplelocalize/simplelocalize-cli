@@ -1,14 +1,16 @@
 package io.simplelocalize.cli.command;
 
-import com.jayway.jsonpath.JsonPath;
 import io.simplelocalize.cli.client.SimpleLocalizeClient;
 import io.simplelocalize.cli.client.dto.proxy.Configuration;
+import io.simplelocalize.cli.exception.ApiRequestException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public class AutoTranslationCommand implements CliCommand
 {
@@ -25,14 +27,6 @@ public class AutoTranslationCommand implements CliCommand
 
   public void invoke() throws IOException, InterruptedException
   {
-    int runningJobsCount = getRunningJobsCount();
-    while (runningJobsCount > 0)
-    {
-      log.info("Waiting for auto-translation to finish");
-      Thread.sleep(5_000);
-      runningJobsCount = getRunningJobsCount();
-    }
-
     List<String> languageKeys = Optional.of(configuration)
             .map(Configuration::getAutoTranslateLanguageKeys)
             .orElse(List.of());
@@ -52,24 +46,40 @@ public class AutoTranslationCommand implements CliCommand
       log.info("Auto-translation options: {}", autoTranslateOptions);
     }
 
-    client.startAutoTranslation(languageKeys, autoTranslateOptions);
-    log.info("Auto-translation started");
-    Thread.sleep(5_000);
-
-    runningJobsCount = getRunningJobsCount();
-    while (runningJobsCount > 0)
+    List<String> jobIds = client.startAutoTranslation(languageKeys, autoTranslateOptions);
+    if (jobIds.isEmpty())
     {
-      System.out.print(".");
-      Thread.sleep(5_000);
-      runningJobsCount = getRunningJobsCount();
+      log.warn("No languages to auto-translate");
+      return;
+    }
+    log.info("Auto-translation started");
+
+    JobWaiter jobWaiter = new JobWaiter(client);
+    Set<String> errors = new LinkedHashSet<>();
+    int texts = 0;
+    int languages = 0;
+    for (String jobId : jobIds)
+    {
+      JobResult result = jobWaiter.waitForJob(jobId);
+      if (result.error() != null)
+      {
+        errors.add(result.error());
+      }
+      if (result.changes() > 0)
+      {
+        texts += result.changes();
+        languages++;
+      }
+    }
+    if (texts > 0)
+    {
+      log.info("Auto-translated texts: {}, languages: {}", texts, languages);
+    }
+    if (!errors.isEmpty())
+    {
+      throw new ApiRequestException("Auto-translation failed: " + String.join(", ", errors));
     }
     log.info("Auto-translation finished");
-  }
-
-  public int getRunningJobsCount() throws IOException, InterruptedException
-  {
-    String responseData = client.getAutoTranslationJobs();
-    return JsonPath.read(responseData, "$.data.length()");
   }
 
 }
